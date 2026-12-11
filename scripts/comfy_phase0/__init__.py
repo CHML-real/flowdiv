@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from dataclasses import replace
 from typing import Any
 
 import comfy.samplers  # type: ignore[import-not-found]
@@ -110,7 +111,7 @@ class FlowDivPhase0Probe:
                 "num_probes": ("INT", {"default": 8, "min": 1, "max": 256}),
                 "etas": ("STRING", {"default": "0.003,0.01,0.03"}),
                 "pool": ("INT", {"default": 4, "min": 1, "max": 64}),
-                "seed": ("INT", {"default": 0, "min": 0, "max": 2**31 - 1}),
+                "probe_seed": ("INT", {"default": 0, "min": 0, "max": 2**31 - 1}),
                 "run_name": ("STRING", {"default": "run"}),
                 "model_tag": ("STRING", {"default": "wan22_t2v_a14b+lightning"}),
                 "cfg": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0}),
@@ -128,7 +129,7 @@ class FlowDivPhase0Probe:
         num_probes: int,
         etas: str,
         pool: int,
-        seed: int,
+        probe_seed: int,
         run_name: str,
         model_tag: str,
         cfg: float,
@@ -142,23 +143,28 @@ class FlowDivPhase0Probe:
             num_probes=num_probes,
             etas=_parse_etas(etas),
             pool=pool,
-            seed=seed,
+            seed=probe_seed,
         )
+        # With probing off the sampler is still instrumented, but never measures:
+        # call digests are recorded so baseline and probe runs can be compared.
+        run_config = config if probe_enabled else replace(config, max_measurements=0)
         base_fn = sampler.sampler_function
 
         def fn(
             model: Any, x: torch.Tensor, sigmas: torch.Tensor, *args: Any, **kw: Any
         ) -> Any:
-            recorder = Recorder(config)
+            recorder = Recorder(run_config)
             if torch.cuda.is_available():
                 torch.cuda.reset_peak_memory_stats()
             t0 = time.time()
-            run_fn = (
-                instrument_sampler_function(base_fn, recorder)
-                if probe_enabled
-                else base_fn
+            extra_args = kw.get("extra_args") or (args[0] if args else None) or {}
+            noise_seed = (
+                extra_args.get("seed") if isinstance(extra_args, dict) else None
             )
-            result = run_fn(model, x, sigmas, *args, **kw)
+            initial_digest = float(x.detach().double().sum())
+            result = instrument_sampler_function(base_fn, recorder)(
+                model, x, sigmas, *args, **kw
+            )
             if torch.cuda.is_available():
                 torch.cuda.synchronize()
             profile = ModelProfile(
@@ -168,6 +174,8 @@ class FlowDivPhase0Probe:
             )
             extra = {
                 "probe_enabled": probe_enabled,
+                "noise_seed": noise_seed,
+                "initial_digest": initial_digest,
                 "model_tag": model_tag,
                 "profile": profile.__dict__,
                 "allowed_quantities": sorted(
