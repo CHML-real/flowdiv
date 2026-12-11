@@ -76,26 +76,29 @@ MODEL_SPECS: dict[str, ModelSpec] = {
     ),
     "ltx25": ModelSpec(
         name="ltx25",
-        latent_channels=None,
-        temporal_ratio=None,
-        spatial_ratio=None,
+        latent_channels=128,
+        temporal_ratio=8,
+        spatial_ratio=32,
         causal_first_frame=True,
         distilled_steps=(8,),
         notes=(
-            "Distilled: fixed 8 sigmas, CFG 1. Two-stage (half-res 8 steps, x2 latent "
-            "upscaler, 3-4 refine steps). Stage 1 is ancestral. Exclude the upscaler."
+            "Conv video VAE shared with LTX-2.3 (128 ch, 32x spatial, 8x temporal, "
+            "F' = 1 + (F-1)/8). Distilled: fixed 8 sigmas, CFG 1. Two-stage "
+            "(half-res 8 steps, x2 latent upscaler, 3-4 refine steps). Stage 1 is "
+            "ancestral. Exclude the upscaler."
         ),
     ),
     "hunyuan15": ModelSpec(
         name="hunyuan15",
-        latent_channels=None,
-        temporal_ratio=None,
-        spatial_ratio=None,
+        latent_channels=32,
+        temporal_ratio=4,
+        spatial_ratio=16,
         causal_first_frame=True,
         distilled_steps=(8, 12),
         notes=(
-            "SSTA sparse attention may make the denoiser piecewise; "
-            "disable it or raise eta."
+            "VAE: 32 ch, 16x spatial, 4x temporal; causal first frame assumed "
+            "(confirm in Phase 0). SSTA sparse attention may make the denoiser "
+            "piecewise; disable it or raise eta."
         ),
     ),
 }

@@ -8,6 +8,11 @@ Install:
 Use with SamplerCustomAdvanced:
     KSamplerSelect -> FlowDiv Phase0 Probe -> SamplerCustomAdvanced (sampler input)
 
+Recommended runs (same prompt, seed and settings):
+    1. probe_enabled = False   -> baseline time and peak VRAM
+    2. probe_enabled = True    -> measurements, time and peak VRAM with probing
+Fill model_tag / cfg / distilled so the summary records how the model was run.
+
 Results are written to ComfyUI/output/flowdiv_phase0/<run_name>_<time>/:
     summary.json  scalars per measurement, timing, peak VRAM
     maps.pt       sensitivity maps (B, T, H', W') per measurement
@@ -24,7 +29,9 @@ import comfy.samplers  # type: ignore[import-not-found]
 import folder_paths  # type: ignore[import-not-found]
 import torch
 
+import flowdiv
 from flowdiv.comfy import ProbeConfig, Recorder, instrument_sampler_function
+from flowdiv.gating import ModelProfile, allowed_quantities
 
 
 def _parse_etas(text: str) -> tuple[float, ...]:
@@ -32,6 +39,19 @@ def _parse_etas(text: str) -> tuple[float, ...]:
     if not values:
         raise ValueError("etas must contain at least one number")
     return values
+
+
+def _environment() -> dict[str, Any]:
+    cuda = torch.cuda.is_available()
+    return {
+        "flowdiv": flowdiv.__version__,
+        "torch": torch.__version__,
+        "torch_cuda": torch.version.cuda,
+        "gpu": torch.cuda.get_device_name(0) if cuda else None,
+        "gpu_total_gb": (
+            torch.cuda.get_device_properties(0).total_memory / 2**30 if cuda else None
+        ),
+    }
 
 
 def _save(recorder: Recorder, run_name: str, extra: dict[str, Any]) -> str:
@@ -89,6 +109,10 @@ class FlowDivPhase0Probe:
                 "pool": ("INT", {"default": 4, "min": 1, "max": 64}),
                 "seed": ("INT", {"default": 0, "min": 0, "max": 2**31 - 1}),
                 "run_name": ("STRING", {"default": "run"}),
+                "model_tag": ("STRING", {"default": "wan22_t2v_a14b+lightning"}),
+                "cfg": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0}),
+                "distilled": ("BOOLEAN", {"default": True}),
+                "probe_enabled": ("BOOLEAN", {"default": True}),
             }
         }
 
@@ -103,6 +127,10 @@ class FlowDivPhase0Probe:
         pool: int,
         seed: int,
         run_name: str,
+        model_tag: str,
+        cfg: float,
+        distilled: bool,
+        probe_enabled: bool,
     ) -> tuple[Any]:
         config = ProbeConfig(
             sigma_min=sigma_min,
@@ -122,10 +150,27 @@ class FlowDivPhase0Probe:
             if torch.cuda.is_available():
                 torch.cuda.reset_peak_memory_stats()
             t0 = time.time()
-            result = instrument_sampler_function(base_fn, recorder)(
-                model, x, sigmas, *args, **kw
+            run_fn = (
+                instrument_sampler_function(base_fn, recorder)
+                if probe_enabled
+                else base_fn
+            )
+            result = run_fn(model, x, sigmas, *args, **kw)
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            profile = ModelProfile(
+                distilled=distilled,
+                cfg_mixed=abs(cfg - 1.0) > 1e-6,
+                num_steps=len(sigmas) - 1,
             )
             extra = {
+                "probe_enabled": probe_enabled,
+                "model_tag": model_tag,
+                "profile": profile.__dict__,
+                "allowed_quantities": sorted(
+                    q.value for q in allowed_quantities(profile)
+                ),
+                "environment": _environment(),
                 "seconds": time.time() - t0,
                 "sigmas": [float(s) for s in sigmas],
                 "latent_shape": list(x.shape),

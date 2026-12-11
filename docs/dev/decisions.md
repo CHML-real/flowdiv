@@ -13,3 +13,6 @@
 - 2026-12-11 — 라이선스 MIT — tbg·ecp·sna와 맞춤. 바꾸려면 v0.1.0 배포 전에.
 - 2026-12-11 — 샘플러가 읽는 모델 속성을 래퍼에서 위임하고, 프로브마다 원본 호출의 PyTorch 난수 상태(CPU와 잠재 텐서의 CUDA 장치)를 재현 — Euler Ancestral 호환성과 동일 시드 재현성 확보.
 - 2026-12-11 — 단일 프로브의 표준오차는 텐서에서 NaN, JSON에서 null — 표본 하나로는 표본 분산을 추정할 수 없음.
+- 2026-12-11 — LTX-2.5(128ch·32×·8×), HunyuanVideo 1.5(32ch·16×·4×) 잠재 사양 확정 — 공개 VAE config 기준. Hunyuan 첫 프레임 처리는 Phase 0에서 확인.
+- 2026-12-11 — Phase 0 노드에 실행 조건(model_tag·cfg·distilled)과 기준 실행(probe_enabled=False) 추가 — 결과 비교와 "VRAM은 평소와 같다" 검증용.
+- 2026-12-11 — 로컬 Windows 기기는 RTX 3060 12GB(Ti 아님), compute 8.6, 드라이버 610.88, torch 2.7.1+cu126, Python 3.13.7.

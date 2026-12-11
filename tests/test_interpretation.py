@@ -87,9 +87,17 @@ def test_wan_frame_mapping():
     assert float(frames[0, 80]) == 20.0
 
 
+def test_ltx_and_hunyuan_frame_mapping():
+    assert get_spec("ltx25").pixel_frames(16) == 121
+    assert get_spec("ltx25").frame_slices(3) == [(0, 1), (1, 9), (9, 17)]
+    assert get_spec("hunyuan15").pixel_frames(31) == 121
+
+
 def test_unconfirmed_spec_raises():
+    from dataclasses import replace
+
     with pytest.raises(ValueError):
-        get_spec("ltx25").pixel_frames(10)
+        replace(get_spec("ltx25"), temporal_ratio=None).pixel_frames(10)
     with pytest.raises(KeyError):
         get_spec("nope")
 
