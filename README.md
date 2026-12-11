@@ -11,7 +11,7 @@ differences, so peak VRAM stays at the level of ordinary sampling.
 
 > Status: pre-alpha (v0.1). APIs may change.
 
-## What it computes
+## What it computes 
 
 With `J = d x0_hat / d x` at a fixed noise level `sigma`:
 
