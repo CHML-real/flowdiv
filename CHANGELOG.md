@@ -25,3 +25,4 @@
 - `sensitivity_method="cross"` (default): product of two finite differences at disjoint points,
   robust to bf16/fp8 rounding noise. `"naive"` keeps the squared difference; both are reported.
 - ComfyUI instrumentation returns a copy of measured outputs and records call digests and self-checks.
+- `ProbeConfig.stride` spreads measurements across the sigma range.
