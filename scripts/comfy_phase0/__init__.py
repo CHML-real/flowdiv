@@ -63,6 +63,9 @@ def _save(recorder: Recorder, run_name: str, extra: dict[str, Any]) -> str:
     summary = {
         "config": recorder.config.__dict__,
         "model_calls": recorder.calls,
+        "call_digests": recorder.call_digests,
+        "final_digest": recorder.final_digest,
+        "self_checks": recorder.self_checks,
         "measurements": [
             {
                 "call_index": m.call_index,

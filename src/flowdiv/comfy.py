@@ -63,6 +63,12 @@ class Recorder:
     config: ProbeConfig
     measurements: list[Measurement] = field(default_factory=list)
     calls: int = 0
+    #: float64 sum of every model output, in call order (trajectory fingerprint)
+    call_digests: list[float] = field(default_factory=list)
+    #: per measured call: did probing mutate the output, and does a re-evaluation
+    #: of the model at the same input reproduce it
+    self_checks: list[dict[str, float]] = field(default_factory=list)
+    final_digest: float | None = None
 
     def should_measure(self, sigma: torch.Tensor) -> bool:
         if len(self.measurements) >= self.config.max_measurements * len(
@@ -71,6 +77,14 @@ class Recorder:
             return False
         s = float(sigma.reshape(-1)[0])
         return self.config.sigma_min <= s <= self.config.sigma_max
+
+
+def _digest(t: torch.Tensor) -> float:
+    return float(t.detach().double().sum())
+
+
+def _max_abs_diff(a: torch.Tensor, b: torch.Tensor) -> float:
+    return float((a.detach().float() - b.detach().float()).abs().max())
 
 
 class _InstrumentedModel:
@@ -86,6 +100,7 @@ class _InstrumentedModel:
         if not recorder.should_measure(sigma):
             out = self._model(x, sigma, **kw)
             recorder.calls += 1
+            recorder.call_digests.append(_digest(out))
             return out
 
         devices = [x.device] if x.is_cuda else []
@@ -94,6 +109,8 @@ class _InstrumentedModel:
         out = self._model(x, sigma, **kw)
         index = recorder.calls
         recorder.calls += 1
+        recorder.call_digests.append(_digest(out))
+        snapshot = out.detach().clone()
 
         cfg = recorder.config
         s = sigma.reshape(-1)
@@ -123,7 +140,18 @@ class _InstrumentedModel:
                 recorder.measurements.append(
                     Measurement(index, float(sig[0]), eta, res)
                 )
-        return out
+            mutated = _max_abs_diff(out, snapshot)
+            ref = f(x, sig)
+        recorder.self_checks.append(
+            {
+                "call_index": float(index),
+                "output_mutated_max_abs": mutated,
+                "reeval_max_abs": _max_abs_diff(ref, snapshot),
+                "output_rms": float(snapshot.float().pow(2).mean().sqrt()),
+            }
+        )
+        # Return the untouched copy so probing can never leak into the trajectory.
+        return snapshot
 
 
 def instrument_model(
@@ -145,6 +173,8 @@ def instrument_sampler_function(
         *args: Any,
         **kwargs: Any,
     ) -> torch.Tensor:
-        return fn(instrument_model(model, recorder), x, sigmas, *args, **kwargs)
+        result = fn(instrument_model(model, recorder), x, sigmas, *args, **kwargs)
+        recorder.final_digest = _digest(result)
+        return result
 
     return wrapped

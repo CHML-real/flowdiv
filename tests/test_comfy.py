@@ -90,3 +90,30 @@ def test_instrumentation_preserves_model_attributes_and_rng(central):
         torch.testing.assert_close(
             measurement.result.trace, torch.tensor([0.75 * x.numel()])
         )
+
+
+def test_digests_and_self_checks_detect_aliasing():
+    """A model that reuses one output buffer would corrupt the returned tensor
+    during probing; the instrumented call must still return the original values
+    and report the mutation."""
+    sigmas = torch.tensor([1.0, 0.6, 0.3, 0.0])
+    x = torch.randn(1, 2, 1, 4, 4, generator=torch.Generator().manual_seed(1))
+    buffer = torch.empty_like(x)
+
+    def aliasing_model(xx, sigma, **kw):
+        torch.tanh(xx, out=buffer)
+        return buffer
+
+    def fresh_model(xx, sigma, **kw):
+        return torch.tanh(xx)
+
+    plain = euler(fresh_model, x.clone(), sigmas)
+    rec = Recorder(ProbeConfig(sigma_min=0.5, sigma_max=0.7, num_probes=2))
+    out = instrument_sampler_function(euler, rec)(aliasing_model, x.clone(), sigmas)
+
+    torch.testing.assert_close(out, plain)
+    assert len(rec.call_digests) == 3
+    assert rec.final_digest == pytest.approx(float(out.double().sum()))
+    (check,) = rec.self_checks
+    assert check["output_mutated_max_abs"] > 0
+    assert check["reeval_max_abs"] == 0
