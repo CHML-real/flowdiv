@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import torch
+
+from flowdiv.comfy import ProbeConfig, Recorder, instrument_sampler_function
+
+
+def euler(model, x, sigmas, extra_args=None, callback=None, disable=None):
+    """Minimal k-diffusion style Euler sampler (flow convention)."""
+    extra_args = extra_args or {}
+    s_in = x.new_ones([x.shape[0]])
+    for i in range(len(sigmas) - 1):
+        denoised = model(x, sigmas[i] * s_in, **extra_args)
+        d = (x - denoised) / sigmas[i]
+        x = x + d * (sigmas[i + 1] - sigmas[i])
+    return x
+
+
+def make_model(seen):
+    w = torch.linspace(0.5, 1.5, 32).reshape(1, 2, 1, 4, 4)
+
+    def model(x, sigma, **kw):
+        seen.append(float(sigma.reshape(-1)[0]))
+        return torch.tanh(x * w) * (1.0 - sigma.reshape(-1, 1, 1, 1, 1))
+
+    return model
+
+
+def test_instrumentation_does_not_change_trajectory_and_reuses_sigmas():
+    sigmas = torch.tensor([1.0, 0.8, 0.6, 0.4, 0.2, 0.0])
+    x = torch.randn(1, 2, 1, 4, 4, generator=torch.Generator().manual_seed(0))
+
+    plain_seen: list[float] = []
+    plain = euler(make_model(plain_seen), x.clone(), sigmas)
+
+    seen: list[float] = []
+    config = ProbeConfig(
+        sigma_min=0.3,
+        sigma_max=0.7,
+        max_measurements=2,
+        num_probes=3,
+        etas=(0.01, 0.03),
+        pool=2,
+    )
+    rec = Recorder(config)
+    out = instrument_sampler_function(euler, rec)(make_model(seen), x.clone(), sigmas)
+
+    assert torch.equal(out, plain)
+    assert rec.calls == 5
+    assert len(rec.measurements) == 4  # 2 calls x 2 etas
+    assert {m.sigma for m in rec.measurements} == {float(sigmas[2]), float(sigmas[3])}
+    # probes never evaluate the model at a sigma the sampler does not use
+    assert set(seen) == {float(s) for s in sigmas[:-1]} == set(plain_seen)
+    for m in rec.measurements:
+        assert m.result.sensitivity_map is not None
+        assert m.result.trace_sem is not None
