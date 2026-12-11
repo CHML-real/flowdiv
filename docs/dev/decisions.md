@@ -27,3 +27,4 @@
 - 2026-12-11 — VRAM 기준을 "할당 최대치 +5%"에서 "추가 할당 < 전체 VRAM의 2%"로 변경 — 동적 로딩 가중치가 할당 최대치에 안 잡혀 비율이 왜곡됨(Wan 5B +46MB가 +8%로 보임).
 - 2026-12-11 — 배포는 GitHub Actions trusted publishing(OIDC)으로: Release 발행 → 빌드·버전 검사 → TestPyPI → pypi 환경 승인 후 PyPI. 토큰을 저장하지 않음. 배포 대상은 flowdiv 패키지뿐(bench는 배포하지 않음).
 - 2026-12-11 — TestPyPI 업로드는 서명(attestations) 끔, PyPI는 기본 켬·수동 실행 시 끌 수 있게 함. Release 실행이 Sigstore Rekor 500 오류로 두 번 실패(외부 장애 추정). 수동 실행(target=pypi)으로도 PyPI 배포 가능.
+- 2026-12-11 — v0.1.0 PyPI 배포(서명 없이). Sigstore Rekor 500 장애가 계속되어 사용자 결정으로 attestations 끄고 배포. 다음 버전부터 서명 켬. pypi 환경 승인자 미설정 상태였음.

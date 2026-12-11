@@ -1,5 +1,10 @@
 # flowdiv
 
+[![PyPI](https://img.shields.io/pypi/v/flowdiv)](https://pypi.org/project/flowdiv/)
+[![Python](https://img.shields.io/pypi/pyversions/flowdiv)](https://pypi.org/project/flowdiv/)
+[![CI](https://github.com/CHML-real/flowdiv/actions/workflows/ci.yml/badge.svg)](https://github.com/CHML-real/flowdiv/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Forward-only divergence and sensitivity estimators for flow-matching diffusion models
 (video and image).
 
@@ -9,7 +14,8 @@ given noise level, directly in the model's latent space. It works from the denoi
 the model: Jacobian-vector products are taken by finite differences, so memory stays at the
 level of ordinary sampling.
 
-> Status: alpha (v0.1). APIs may change.
+> Status: alpha. **v0.1.0 is on [PyPI](https://pypi.org/project/flowdiv/0.1.0/)** (released 2026-12-11).
+> APIs may change before 1.0.
 
 ## What it computes
 
@@ -33,8 +39,9 @@ finite-difference step. Sensitivity is not: see [Reading sensitivity](#reading-s
 pip install flowdiv
 ```
 
-Requires Python 3.10+ and PyTorch 2.4+. The development version installs from GitHub:
-`pip install git+https://github.com/CHML-real/flowdiv.git`.
+Requires Python 3.10+ and PyTorch 2.4+. Install PyTorch with the CUDA build for your GPU first
+(see pytorch.org); `pip install flowdiv` does not change an existing torch. The development
+version installs from GitHub: `pip install git+https://github.com/CHML-real/flowdiv.git`.
 
 ## Quick start
 
