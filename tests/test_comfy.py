@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 import torch
 
 from flowdiv.comfy import ProbeConfig, Recorder, instrument_sampler_function
@@ -54,3 +55,38 @@ def test_instrumentation_does_not_change_trajectory_and_reuses_sigmas():
     for m in rec.measurements:
         assert m.result.sensitivity_map is not None
         assert m.result.trace_sem is not None
+
+
+@pytest.mark.parametrize("central", [False, True])
+def test_instrumentation_preserves_model_attributes_and_rng(central):
+    class Denoiser:
+        inner_model = object()
+
+        def __call__(self, x, sigma, **options):
+            return 0.75 * x + torch.randn_like(x)
+
+    model = Denoiser()
+    x = torch.ones((1, 2, 1, 4, 4))
+    sigmas = torch.tensor([0.9, 0.6, 0.2, 0.0])
+
+    def sampler(denoiser, latent, schedule):
+        assert denoiser.inner_model is model.inner_model
+        return euler(denoiser, latent, schedule)
+
+    recorder = Recorder(ProbeConfig(central=central, num_probes=3, etas=(0.01, 0.03)))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(42)
+        baseline = sampler(model, x, sigmas)
+        expected_rng = torch.get_rng_state()
+
+        torch.manual_seed(42)
+        measured = instrument_sampler_function(sampler, recorder)(model, x, sigmas)
+
+        assert torch.equal(measured, baseline)
+        assert torch.equal(torch.get_rng_state(), expected_rng)
+
+    assert len(recorder.measurements) == 2
+    for measurement in recorder.measurements:
+        torch.testing.assert_close(
+            measurement.result.trace, torch.tensor([0.75 * x.numel()])
+        )

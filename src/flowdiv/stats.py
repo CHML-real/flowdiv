@@ -45,8 +45,10 @@ class RunningStat:
 
     @property
     def sem(self) -> torch.Tensor:
-        """Standard error of the mean."""
-        return (self.var / max(self.n, 1)).sqrt()
+        """Standard error of the mean, undefined (NaN) for one sample."""
+        if self.n == 1:
+            return torch.full_like(self.mean, float("nan"))
+        return (self.var / self.n).sqrt()
 
     def relative_sem(self, eps: float = 1e-12) -> torch.Tensor:
         """``sem / |mean|``, used for early stopping."""

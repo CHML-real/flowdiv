@@ -21,12 +21,15 @@ With `J = d x0_hat / d x` at a fixed noise level `sigma`:
 | Trace `Tr J` and divergence `(Tr J - D) / sigma` | Hutchinson | every model (for distilled models: volume change of the learned map) |
 | Posterior variance `sigma^2 / (1 - sigma) · diag J` (Tweedie) | diagonal Hutchinson | base models, unguided prediction, multi-step schedules only |
 
-Every estimate is returned together with its standard error.
+Every estimate is returned together with its standard error. With one
+probe the standard error is undefined (`NaN` in tensors, `null` in JSON).
 
 ## Installation
 
+Install the pre-alpha from GitHub:
+
 ```bash
-pip install flowdiv
+pip install git+https://github.com/CHML-real/flowdiv.git
 ```
 
 Requires Python 3.10+ and PyTorch 2.4+.
@@ -55,7 +58,7 @@ from flowdiv.comfy import ProbeConfig, Recorder, instrument_sampler_function
 
 recorder = Recorder(ProbeConfig(sigma_min=0.3, sigma_max=0.95, num_probes=8))
 sampler_fn = instrument_sampler_function(base_sampler_fn, recorder)
-# run sampling with sampler_fn; the trajectory is unchanged
+# run sampling with sampler_fn
 recorder.measurements           # one Estimate per measured model call
 ```
 
@@ -63,7 +66,8 @@ recorder.measurements           # one Estimate per measured model call
 
 - Forward passes only.
 - The model is only ever evaluated at sigmas the sampler itself uses.
-- Measurement is non-invasive: the sampling trajectory is not modified.
+- Perturbed calls replay the original denoiser's PyTorch RNG on CPU and
+  the latent's CUDA device, then restore the RNG state for sampling.
 - Posterior interpretations are gated by the model profile
   (`flowdiv.gating.allowed_quantities`).
 

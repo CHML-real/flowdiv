@@ -2,6 +2,12 @@
 
 ## [0.1.0] - unreleased
 
+### Fixed
+- Preserve denoiser attribute access for samplers such as Euler Ancestral.
+- Replay PyTorch RNG states across finite differences and restore them before
+  sampling continues.
+- Report single-probe standard errors as undefined.
+
 ### Added
 - `ProbeStream`: reproducible Rademacher / Gaussian probes, generated one at a time.
 - `fd_jvp`, `step_size`: forward / central finite-difference Jacobian-vector products

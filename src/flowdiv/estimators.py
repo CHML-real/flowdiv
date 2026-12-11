@@ -45,7 +45,11 @@ def pool_map(v: torch.Tensor, pool: int) -> torch.Tensor:
 
 @dataclass
 class Estimate:
-    """Result of one measurement at a fixed (x, sigma)."""
+    """Result of one measurement at a fixed (x, sigma).
+
+    With one probe, standard error tensors contain NaN because sampling
+    variance cannot be estimated.
+    """
 
     sigma: torch.Tensor
     h: torch.Tensor
@@ -64,7 +68,7 @@ class Estimate:
     meta: dict[str, object] = field(default_factory=dict)
 
     def summary(self) -> dict[str, object]:
-        """Plain-Python scalars, convenient for logging / JSON."""
+        """Plain-Python values for JSON, with null for undefined standard errors."""
         out: dict[str, object] = {
             "sigma": self.sigma.tolist(),
             "h": self.h.tolist(),
@@ -80,7 +84,11 @@ class Estimate:
         ):
             value = getattr(self, name)
             if value is not None:
-                out[name] = value.tolist()
+                out[name] = (
+                    [None] * value.numel()
+                    if self.n_probes == 1 and name.endswith("_sem")
+                    else value.tolist()
+                )
         out.update(self.meta)
         return out
 

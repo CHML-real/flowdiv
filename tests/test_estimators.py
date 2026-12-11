@@ -116,6 +116,23 @@ def test_summary_is_json_friendly(setup):
     json.dumps(estimate(f, x, sigma, 3).summary())
 
 
+def test_single_probe_standard_errors_are_undefined(setup):
+    import json
+
+    f, _, x, sigma = setup
+    result = estimate(f, x, sigma, 1, kind="gaussian")
+    for sem in (
+        result.trace_sem,
+        result.sensitivity_total_sem,
+        result.sensitivity_map_sem,
+        result.diag_sem,
+    ):
+        assert sem is not None and bool(sem.isnan().all())
+
+    summary = json.loads(json.dumps(result.summary(), allow_nan=False))
+    assert summary["trace_sem"] == summary["sensitivity_total_sem"] == [None, None]
+
+
 def test_sensitivity_map_localizes_unstable_region():
     """A region with a high local gain must light up in the map."""
     shape = (1, 4, 6, 16, 16)

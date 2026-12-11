@@ -5,9 +5,10 @@ function ``fn(model, x, sigmas, extra_args=None, callback=None, disable=None,
 **opts)`` so that, at selected model calls, :func:`flowdiv.estimate` is run
 with ``f = lambda x, s: model(x, s, **extra_args)``.
 
-The sampler trajectory is not changed: the returned denoised output is the
-unperturbed one, probe randomness uses its own generator, and no new sigma is
-ever evaluated (probes reuse the sigma of the call being measured).
+The wrapper forwards sampler-facing attributes, returns the unperturbed
+denoised output, and reuses the sigma of the call being measured. Perturbed
+calls replay the original call's PyTorch RNG state on CPU and the latent's
+CUDA device, when applicable.
 """
 
 from __future__ import annotations
@@ -72,23 +73,39 @@ class Recorder:
         return self.config.sigma_min <= s <= self.config.sigma_max
 
 
-def instrument_model(
-    model: Callable[..., torch.Tensor], recorder: Recorder
-) -> Callable[..., torch.Tensor]:
-    """Wrap a ComfyUI-style denoiser ``model(x, sigma, **kw) -> x0_hat``."""
+class _InstrumentedModel:
+    def __init__(self, model: Callable[..., torch.Tensor], recorder: Recorder) -> None:
+        self._model = model
+        self._recorder = recorder
 
-    def wrapped(x: torch.Tensor, sigma: torch.Tensor, **kw: Any) -> torch.Tensor:
-        out = model(x, sigma, **kw)
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._model, name)
+
+    def __call__(self, x: torch.Tensor, sigma: torch.Tensor, **kw: Any) -> torch.Tensor:
+        recorder = self._recorder
+        if not recorder.should_measure(sigma):
+            out = self._model(x, sigma, **kw)
+            recorder.calls += 1
+            return out
+
+        devices = [x.device] if x.is_cuda else []
+        cpu_state = torch.get_rng_state()
+        cuda_state = torch.cuda.get_rng_state(x.device) if x.is_cuda else None
+        out = self._model(x, sigma, **kw)
         index = recorder.calls
         recorder.calls += 1
-        if recorder.should_measure(sigma):
-            cfg = recorder.config
-            s = sigma.reshape(-1)
-            sig = s.expand(x.shape[0]) if s.numel() == 1 else s
 
-            def f(xx: torch.Tensor, ss: torch.Tensor) -> torch.Tensor:
-                return model(xx, sigma, **kw)
+        cfg = recorder.config
+        s = sigma.reshape(-1)
+        sig = s.expand(x.shape[0]) if s.numel() == 1 else s
 
+        def f(xx: torch.Tensor, _ss: torch.Tensor) -> torch.Tensor:
+            torch.set_rng_state(cpu_state)
+            if cuda_state is not None:
+                torch.cuda.set_rng_state(cuda_state, x.device)
+            return self._model(xx, sigma, **kw)
+
+        with torch.random.fork_rng(devices=devices):
             for eta in cfg.etas:
                 res = estimate(
                     f,
@@ -108,7 +125,12 @@ def instrument_model(
                 )
         return out
 
-    return wrapped
+
+def instrument_model(
+    model: Callable[..., torch.Tensor], recorder: Recorder
+) -> Callable[..., torch.Tensor]:
+    """Wrap a ComfyUI-style denoiser ``model(x, sigma, **kw) -> x0_hat``."""
+    return _InstrumentedModel(model, recorder)
 
 
 def instrument_sampler_function(
