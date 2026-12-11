@@ -112,3 +112,10 @@ def test_frame_scores_and_ranking():
         frame_scores(m, "median")  # type: ignore[arg-type]
     assert rank_seeds([3.0, 1.0, 2.0]) == [1, 2, 0]
     assert rank_seeds(torch.tensor([3.0, 1.0, 2.0]), lower_is_better=False) == [0, 2, 1]
+
+
+def test_wan5b_spec_is_complete():
+    spec = get_spec("wan22_ti2v_5b")
+    ratios = (spec.latent_channels, spec.spatial_ratio, spec.temporal_ratio)
+    assert ratios == (48, 16, 4)
+    assert spec.pixel_frames(31) == 121

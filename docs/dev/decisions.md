@@ -16,3 +16,4 @@
 - 2026-12-11 — LTX-2.5(128ch·32×·8×), HunyuanVideo 1.5(32ch·16×·4×) 잠재 사양 확정 — 공개 VAE config 기준. Hunyuan 첫 프레임 처리는 Phase 0에서 확인.
 - 2026-12-11 — Phase 0 노드에 실행 조건(model_tag·cfg·distilled)과 기준 실행(probe_enabled=False) 추가 — 결과 비교와 "VRAM은 평소와 같다" 검증용.
 - 2026-12-11 — 로컬 Windows 기기는 RTX 3060 12GB(Ti 아님), compute 8.6, 드라이버 610.88, torch 2.7.1+cu126, Python 3.13.7.
+- 2026-12-11 — Wan 2.2 TI2V-5B 공간 압축 16× 확정, Windows 기기(RAM 16GB) Phase 0 1순위를 5B로 변경 — A14B 두 전문가를 RAM 16GB로 오프로딩하기 어려움. A14B는 GGUF + 페이지 파일로 Phase 0b.

@@ -70,9 +70,9 @@ MODEL_SPECS: dict[str, ModelSpec] = {
         name="wan22_ti2v_5b",
         latent_channels=48,
         temporal_ratio=4,
-        spatial_ratio=None,
+        spatial_ratio=16,
         causal_first_frame=True,
-        notes="Spatial ratio to be confirmed in Phase 0.",
+        notes="Wan2.2-VAE, 16x16x4 compression. Fits a 12 GB GPU without offloading.",
     ),
     "ltx25": ModelSpec(
         name="ltx25",
