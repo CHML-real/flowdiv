@@ -46,6 +46,7 @@ class ProbeConfig:
     central: bool = False
     tol: float | None = None
     quantities: tuple[str, ...] = ("sensitivity", "trace", "diag")
+    sensitivity_method: str = "cross"
 
 
 @dataclass
@@ -136,6 +137,7 @@ class _InstrumentedModel:
                     pool=cfg.pool,
                     tol=cfg.tol,
                     fx=None if cfg.central else out,
+                    sensitivity_method=cfg.sensitivity_method,  # type: ignore[arg-type]
                 )
                 recorder.measurements.append(
                     Measurement(index, float(sig[0]), eta, res)

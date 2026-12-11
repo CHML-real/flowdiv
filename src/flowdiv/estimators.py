@@ -14,15 +14,18 @@ Every quantity comes with its standard error.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 import torch
 import torch.nn.functional as F
 
-from flowdiv.fd import Denoiser, fd_jvp, step_size
+from flowdiv.fd import Denoiser, fd_jvp, fd_jvp_pair, step_size
 from flowdiv.probe import ProbeKind, ProbeStream
 from flowdiv.stats import RunningStat
 
 _ALL = ("sensitivity", "trace", "diag")
+
+SensitivityMethod = Literal["cross", "naive"]
 
 
 def pool_map(v: torch.Tensor, pool: int) -> torch.Tensor:
@@ -60,6 +63,9 @@ class Estimate:
     sensitivity_total_sem: torch.Tensor | None = None
     sensitivity_map: torch.Tensor | None = None
     sensitivity_map_sem: torch.Tensor | None = None
+    #: plain ``|d1|^2`` estimate, kept for comparison when the cross method runs
+    sensitivity_naive_total: torch.Tensor | None = None
+    sensitivity_naive_total_sem: torch.Tensor | None = None
     trace: torch.Tensor | None = None
     trace_sem: torch.Tensor | None = None
     diag: torch.Tensor | None = None
@@ -79,6 +85,8 @@ class Estimate:
         for name in (
             "sensitivity_total",
             "sensitivity_total_sem",
+            "sensitivity_naive_total",
+            "sensitivity_naive_total_sem",
             "trace",
             "trace_sem",
         ):
@@ -109,6 +117,7 @@ def estimate(
     tol: float | None = None,
     min_probes: int = 4,
     fx: torch.Tensor | None = None,
+    sensitivity_method: SensitivityMethod = "cross",
 ) -> Estimate:
     """Run one probe loop at ``(x, sigma)`` and return an :class:`Estimate`.
 
@@ -133,7 +142,15 @@ def estimate(
     fx:
         Already computed ``f(x, sigma)`` (e.g. from the sampler) to save one
         forward pass.
+    sensitivity_method:
+        ``"cross"`` (default) multiplies two finite differences taken at
+        disjoint points, which cancels the rounding noise of bf16/fp8 models;
+        it costs two extra passes per probe when sensitivity is requested.
+        ``"naive"`` squares one difference: cheaper, but biased upward by
+        ``|noise|^2 / h^2`` on low-precision models.
     """
+    if sensitivity_method not in ("cross", "naive"):
+        raise ValueError("sensitivity_method must be 'cross' or 'naive'")
     unknown = set(quantities) - set(_ALL)
     if unknown:
         raise ValueError(f"unknown quantities: {sorted(unknown)}")
@@ -152,17 +169,25 @@ def estimate(
     st_sens_total = RunningStat()
     st_sens_map = RunningStat()
     st_diag = RunningStat()
+    st_sens_naive = RunningStat()
+    cross = "sensitivity" in want and sensitivity_method == "cross"
 
     batch = x.shape[0]
     stopped_early = False
     n = 0
     for i in range(num_probes):
         e = stream.get(i)
-        jv = fd_jvp(f, x, sigma, e, h, fx=fx, central=central)
+        if cross:
+            jv, jv2 = fd_jvp_pair(f, x, sigma, e, h, fx=fx, central=central)
+        else:
+            jv = fd_jvp(f, x, sigma, e, h, fx=fx, central=central)
         if "trace" in want:
             st_trace.update((e * jv).reshape(batch, -1).sum(dim=1))
         if "sensitivity" in want:
-            sq = jv.pow(2)
+            naive = jv.pow(2)
+            sq = jv * jv2 if cross else naive
+            if cross:
+                st_sens_naive.update(naive.reshape(batch, -1).sum(dim=1))
             st_sens_total.update(sq.reshape(batch, -1).sum(dim=1))
             st_sens_map.update(pool_map(sq, pool))
         if "diag" in want:
@@ -182,7 +207,13 @@ def estimate(
         dim=int(x[0].numel()),
         pool=pool,
         stopped_early=stopped_early,
-        meta={"eta": eta, "central": central, "kind": kind, "seed": seed},
+        meta={
+            "eta": eta,
+            "central": central,
+            "kind": kind,
+            "seed": seed,
+            "sensitivity_method": sensitivity_method if "sensitivity" in want else None,
+        },
     )
     if "trace" in want:
         out.trace = st_trace.mean.float()
@@ -192,6 +223,9 @@ def estimate(
         out.sensitivity_total_sem = st_sens_total.sem.float()
         out.sensitivity_map = st_sens_map.mean.float()
         out.sensitivity_map_sem = st_sens_map.sem.float()
+        if cross:
+            out.sensitivity_naive_total = st_sens_naive.mean.float()
+            out.sensitivity_naive_total_sem = st_sens_naive.sem.float()
     if "diag" in want:
         out.diag = st_diag.mean.float()
         out.diag_sem = st_diag.sem.float()

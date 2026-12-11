@@ -80,11 +80,17 @@ def test_fx_is_reused(setup):
         return f(xx, ss)
 
     fx = f(x, sigma)
-    estimate(counted, x, sigma, 5, fx=fx)
+    estimate(counted, x, sigma, 5, fx=fx, sensitivity_method="naive")
     assert calls["n"] == 5
     calls["n"] = 0
-    estimate(counted, x, sigma, 5, central=True)
+    estimate(counted, x, sigma, 5, central=True, sensitivity_method="naive")
     assert calls["n"] == 10
+    calls["n"] = 0
+    estimate(counted, x, sigma, 5, fx=fx)  # cross: three passes per probe
+    assert calls["n"] == 15
+    calls["n"] = 0
+    estimate(counted, x, sigma, 5, central=True)  # cross: four passes per probe
+    assert calls["n"] == 20
 
 
 def test_sigma_is_never_changed(setup):
@@ -167,3 +173,53 @@ def test_bf16_model_with_fp32_differencing():
     assert good.trace is not None and bad.trace is not None
     assert abs(float(good.trace[0]) / d - 0.7) < 0.05
     assert abs(float(bad.trace[0]) / d - 0.7) > 0.05
+
+
+def _bf16_linear(dim: int, seed: int = 0):
+    g = torch.Generator().manual_seed(seed)
+    w = (torch.randn(dim, dim, generator=g) / dim**0.5).to(torch.bfloat16)
+
+    def f(x, sigma):
+        return (
+            (x.reshape(x.shape[0], -1).to(torch.bfloat16) @ w).float().reshape(x.shape)
+        )
+
+    return f, float(w.double().pow(2).sum())
+
+
+@pytest.mark.parametrize("central", [False, True])
+def test_cross_sensitivity_cancels_bf16_rounding(central):
+    f, truth = _bf16_linear(1024)
+    x = torch.randn(1, 4, 16, 16, generator=torch.Generator().manual_seed(1))
+    sigma = torch.tensor([0.5])
+    res = estimate(
+        f, x, sigma, 128, quantities=("sensitivity",), eta=3e-3, central=central
+    )
+    cross = float(res.sensitivity_total[0])
+    naive = float(res.sensitivity_naive_total[0])
+    assert abs(cross - truth) / truth < 0.05
+    assert naive > 1.3 * truth  # the plain square is badly biased at this step
+    assert res.summary()["sensitivity_method"] == "cross"
+
+
+def test_naive_method_skips_extra_passes(setup):
+    f, _, x, sigma = setup
+    calls = 0
+
+    def counted(x, s):
+        nonlocal calls
+        calls += 1
+        return f(x, s)
+
+    estimate(
+        counted, x, sigma, 4, quantities=("sensitivity",), sensitivity_method="naive"
+    )
+    assert calls == 1 + 4
+    calls = 0
+    estimate(counted, x, sigma, 4, quantities=("trace",))
+    assert calls == 1 + 4  # cross only applies when sensitivity is requested
+    calls = 0
+    estimate(counted, x, sigma, 4, quantities=("sensitivity",))
+    assert calls == 1 + 3 * 4
+    with pytest.raises(ValueError):
+        estimate(f, x, sigma, 2, sensitivity_method="bogus")

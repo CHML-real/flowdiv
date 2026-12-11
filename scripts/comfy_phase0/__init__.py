@@ -117,6 +117,7 @@ class FlowDivPhase0Probe:
                 "cfg": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 30.0}),
                 "distilled": ("BOOLEAN", {"default": True}),
                 "probe_enabled": ("BOOLEAN", {"default": True}),
+                "sensitivity_method": (["cross", "naive"], {"default": "cross"}),
             }
         }
 
@@ -135,6 +136,7 @@ class FlowDivPhase0Probe:
         cfg: float,
         distilled: bool,
         probe_enabled: bool,
+        sensitivity_method: str = "cross",
     ) -> tuple[Any]:
         config = ProbeConfig(
             sigma_min=sigma_min,
@@ -144,6 +146,7 @@ class FlowDivPhase0Probe:
             etas=_parse_etas(etas),
             pool=pool,
             seed=probe_seed,
+            sensitivity_method=sensitivity_method,
         )
         # With probing off the sampler is still instrumented, but never measures:
         # call digests are recorded so baseline and probe runs can be compared.

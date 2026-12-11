@@ -22,3 +22,6 @@
 - `frame_scores`, `expand_frames`, `rank_seeds`.
 - `flowdiv.comfy`: non-invasive instrumentation of k-diffusion style sampler functions.
 - Phase 0 ComfyUI test node in `scripts/comfy_phase0/`.
+- `sensitivity_method="cross"` (default): product of two finite differences at disjoint points,
+  robust to bf16/fp8 rounding noise. `"naive"` keeps the squared difference; both are reported.
+- ComfyUI instrumentation returns a copy of measured outputs and records call digests and self-checks.

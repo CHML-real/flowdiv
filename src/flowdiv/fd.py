@@ -61,3 +61,44 @@ def fd_jvp(
     if fx is None:
         fx = f(x, sigma)
     return (f_plus - fx.to(torch.float32)) / hb
+
+
+@torch.no_grad()
+def fd_jvp_pair(
+    f: Denoiser,
+    x: torch.Tensor,
+    sigma: torch.Tensor,
+    probe: torch.Tensor,
+    h: torch.Tensor,
+    fx: torch.Tensor | None = None,
+    central: bool = False,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Two estimates of ``J @ probe`` from disjoint evaluation points.
+
+    Forward mode: ``d1 = (f(x + h p) - f(x)) / h`` and
+    ``d2 = (f(x + 2h p) - f(x - h p)) / (3h)`` (three passes, ``fx`` reused).
+    Central mode: ``d1 = (f(x + h p) - f(x - h p)) / (2h)`` and
+    ``d2 = (f(x + 2h p) - f(x - 2h p)) / (4h)`` (four passes).
+
+    Low-precision models add a rough, input-dependent error to every output.
+    It is (close to) independent between the two estimates, so
+    ``E[d1 * d2] = |J p|^2 + O(h)`` while ``E[d1 * d1]`` carries an extra
+    ``|error|^2 / h^2`` term. ``sigma`` is never modified.
+    """
+    if h.ndim != 1 or h.shape[0] != x.shape[0]:
+        raise ValueError("h must have shape (B,)")
+    hb = _batch_view(h.to(device=x.device, dtype=torch.float32), x.ndim)
+    p32 = probe.to(device=x.device, dtype=torch.float32)
+
+    def at(k: float) -> torch.Tensor:
+        return f(x + (k * hb * p32).to(x.dtype), sigma).to(torch.float32)
+
+    if central:
+        d1 = (at(1.0) - at(-1.0)) / (2.0 * hb)
+        d2 = (at(2.0) - at(-2.0)) / (4.0 * hb)
+        return d1, d2
+    if fx is None:
+        fx = f(x, sigma)
+    d1 = (at(1.0) - fx.to(torch.float32)) / hb
+    d2 = (at(2.0) - at(-1.0)) / (3.0 * hb)
+    return d1, d2
