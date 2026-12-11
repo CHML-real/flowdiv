@@ -117,3 +117,17 @@ def test_digests_and_self_checks_detect_aliasing():
     (check,) = rec.self_checks
     assert check["output_mutated_max_abs"] > 0
     assert check["reeval_max_abs"] == 0
+
+
+def test_stride_spreads_measurements_over_the_sigma_range():
+    sigmas = torch.linspace(1.0, 0.0, 11)
+    x = torch.randn(1, 2, 1, 4, 4, generator=torch.Generator().manual_seed(2))
+    seen: list[float] = []
+    rec = Recorder(
+        ProbeConfig(
+            sigma_min=0.25, sigma_max=0.95, max_measurements=10, num_probes=2, stride=3
+        )
+    )
+    instrument_sampler_function(euler, rec)(make_model(seen), x.clone(), sigmas)
+    measured = [round(m.sigma, 2) for m in rec.measurements]
+    assert measured == [0.9, 0.6, 0.3]

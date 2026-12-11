@@ -47,6 +47,8 @@ class ProbeConfig:
     tol: float | None = None
     quantities: tuple[str, ...] = ("sensitivity", "trace", "diag")
     sensitivity_method: str = "cross"
+    #: measure every ``stride``-th sampler call inside [sigma_min, sigma_max]
+    stride: int = 1
 
 
 @dataclass
@@ -70,6 +72,7 @@ class Recorder:
     #: of the model at the same input reproduce it
     self_checks: list[dict[str, float]] = field(default_factory=list)
     final_digest: float | None = None
+    in_range: int = 0
 
     def should_measure(self, sigma: torch.Tensor) -> bool:
         if len(self.measurements) >= self.config.max_measurements * len(
@@ -77,7 +80,11 @@ class Recorder:
         ):
             return False
         s = float(sigma.reshape(-1)[0])
-        return self.config.sigma_min <= s <= self.config.sigma_max
+        if not self.config.sigma_min <= s <= self.config.sigma_max:
+            return False
+        k = self.in_range
+        self.in_range += 1
+        return k % max(1, self.config.stride) == 0
 
 
 def _digest(t: torch.Tensor) -> float:
