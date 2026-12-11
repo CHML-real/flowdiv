@@ -8,6 +8,16 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "testpypi only, or testpypi then pypi"
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+      attestations:
+        description: "Sign PyPI uploads with Sigstore attestations"
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -50,10 +60,12 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
           skip-existing: true
+          # TestPyPI is a dry run; a Sigstore (Rekor) outage must not block it.
+          attestations: false
 
   pypi:
     needs: testpypi
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.target == 'pypi'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -66,3 +78,5 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: ${{ github.event_name == 'release' || inputs.attestations }}

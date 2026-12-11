@@ -26,3 +26,4 @@
 - 2026-12-11 — ProbeConfig.stride 추가 — shift 8 스케줄은 높은 σ에 스텝이 몰려 연속 측정이 0.95~0.87만 덮음. 범위 안 호출을 stride 간격으로 측정.
 - 2026-12-11 — VRAM 기준을 "할당 최대치 +5%"에서 "추가 할당 < 전체 VRAM의 2%"로 변경 — 동적 로딩 가중치가 할당 최대치에 안 잡혀 비율이 왜곡됨(Wan 5B +46MB가 +8%로 보임).
 - 2026-12-11 — 배포는 GitHub Actions trusted publishing(OIDC)으로: Release 발행 → 빌드·버전 검사 → TestPyPI → pypi 환경 승인 후 PyPI. 토큰을 저장하지 않음. 배포 대상은 flowdiv 패키지뿐(bench는 배포하지 않음).
+- 2026-12-11 — TestPyPI 업로드는 서명(attestations) 끔, PyPI는 기본 켬·수동 실행 시 끌 수 있게 함. Release 실행이 Sigstore Rekor 500 오류로 두 번 실패(외부 장애 추정). 수동 실행(target=pypi)으로도 PyPI 배포 가능.
