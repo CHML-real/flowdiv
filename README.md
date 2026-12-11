@@ -4,6 +4,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/flowdiv)](https://pypi.org/project/flowdiv/)
 [![CI](https://github.com/CHML-real/flowdiv/actions/workflows/ci.yml/badge.svg)](https://github.com/CHML-real/flowdiv/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![HF dataset](https://img.shields.io/badge/%F0%9F%A4%97%20dataset-flowdiv--bench-yellow)](https://huggingface.co/datasets/CHML-real/flowdiv-bench)
 
 Forward-only divergence and sensitivity estimators for flow-matching diffusion models
 (video and image).
@@ -95,6 +96,8 @@ Each probe costs one extra model call for trace and diagonal. Sensitivity with t
 
 ## Validation (RTX 3060 12 GB, torch 2.14 + cu130)
 
+Raw data: [CHML-real/flowdiv-bench](https://huggingface.co/datasets/CHML-real/flowdiv-bench).
+
 | Check | Z-Image Turbo (bf16, 8 steps) | Wan 2.2 TI2V-5B (fp16, 20 steps, CFG 5) |
 |---|---|---|
 | Trajectory with probing on vs off | bit-identical at every call | bit-identical at every call |
@@ -138,7 +141,9 @@ ruff check src tests scripts
 mypy src/flowdiv
 ```
 
-GPU runs and their raw results live in a separate benchmark repository.
+GPU runs and their raw results (every `summary.json`, sensitivity maps, analyses and the ComfyUI
+workflows used) are published as the Hugging Face dataset
+[CHML-real/flowdiv-bench](https://huggingface.co/datasets/CHML-real/flowdiv-bench).
 
 ## License
 
