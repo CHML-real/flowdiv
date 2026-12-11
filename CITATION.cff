@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "flowdiv: forward-only divergence and sensitivity estimators for flow-matching video diffusion models"
+authors:
+  - family-names: Lee
+    given-names: Chaemun
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/CHML-real/flowdiv"
